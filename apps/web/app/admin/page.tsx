@@ -6,6 +6,7 @@ import {
   Activity,
   Bot,
   Cpu,
+  Globe,
   Play,
   RefreshCw,
   ShieldAlert,
@@ -252,6 +253,109 @@ export default function AdminDashboardPage() {
           </p>
         </Card>
       </div>
+
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Globe className="h-4 w-4 text-accent-cyan" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-ink-primary">Cricket Data API (CricAPI)</h2>
+              <Badge
+                variant={
+                  !data.cricketProvider?.configured
+                    ? "amber"
+                    : data.cricketProvider.quotaExhausted
+                      ? "wicket"
+                      : data.cricketProvider.pollingActive
+                        ? "live"
+                        : "cyan"
+                }
+              >
+                {!data.cricketProvider?.configured
+                  ? "NOT CONFIGURED"
+                  : data.cricketProvider.quotaExhausted
+                    ? "QUOTA PAUSED"
+                    : data.cricketProvider.pollingActive
+                      ? "POLLING"
+                      : "STANDBY"}
+              </Badge>
+              {data.cricketProvider?.hasLeaderLock ? (
+                <Badge variant="default">Leader Lock</Badge>
+              ) : null}
+            </div>
+            <p className="text-xs text-ink-secondary">
+              {!data.cricketProvider?.configured
+                ? "Set CRICKET_API_KEY in .env to enable live international fixture syncing (demo simulation continues independently)."
+                : `Real international fixtures tracked: ${data.cricketProvider.realMatchCount} • Date (UTC): ${data.cricketProvider.dateKey}`}
+            </p>
+          </div>
+
+          <Button
+            type="button"
+            variant="cyan"
+            size="sm"
+            disabled={busyAction !== null || !data.cricketProvider?.configured}
+            onClick={() => void runAction("Sync International Fixtures", () => api.syncProvider())}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Sync Now
+          </Button>
+        </div>
+
+        {data.cricketProvider ? (
+          <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Daily Quota Guard
+              </p>
+              <p className="num mt-1 font-display text-xl font-bold text-accent-lime">
+                {data.cricketProvider.requestsUsed} / {data.cricketProvider.dailyLimit}
+              </p>
+              <p className="num text-[11px] text-ink-secondary">
+                Provider hitsToday: {data.cricketProvider.providerHitsToday ?? "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Last Successful Sync
+              </p>
+              <p className="num mt-1 text-xs font-medium text-ink-primary">
+                {data.cricketProvider.lastSuccessAt
+                  ? new Date(data.cricketProvider.lastSuccessAt).toLocaleString()
+                  : "Never"}
+              </p>
+              <p className="num text-[11px] text-ink-secondary">
+                Status code: {data.cricketProvider.lastStatusCode ?? "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Polling Intervals
+              </p>
+              <p className="num mt-1 text-xs font-medium text-ink-primary">
+                Active: {Math.round(data.cricketProvider.activePollIntervalMs / 60000)}m • Idle:{" "}
+                {Math.round(data.cricketProvider.idlePollIntervalMs / 60000)}m
+              </p>
+              <p className="num text-[11px] text-ink-secondary">
+                Stale after: {Math.round(data.cricketProvider.staleAfterMs / 60000)}m
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Last Error / Cooldown
+              </p>
+              <p className="mt-1 truncate text-xs font-medium text-ink-primary">
+                {data.cricketProvider.lastError ?? "None"}
+              </p>
+              {data.cricketProvider.blockedUntil ? (
+                <p className="num text-[11px] text-accent-amber">
+                  Paused until {new Date(data.cricketProvider.blockedUntil).toLocaleTimeString()}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-5">
         {[

@@ -36,6 +36,13 @@ export async function submitPrediction(input: {
 }): Promise<PredictionDTO> {
   const match = await prisma.match.findUnique({ where: { id: input.matchId } });
   if (!match) throw new HttpError(404, `Match '${input.matchId}' not found`, "MATCH_NOT_FOUND");
+  if (match.source === "cricapi" && !match.hasBallByBall) {
+    throw new HttpError(
+      400,
+      "Over-by-over predictions require ball-by-ball data, which is unavailable for this fixture on the current data plan.",
+      "PREDICTIONS_UNAVAILABLE"
+    );
+  }
   const lockCheck = await isOverLocked(input.matchId, input.innings, input.over);
   if (lockCheck.locked) throw new HttpError(409, lockCheck.reason || "Predictions are locked for this over", "OVER_LOCKED");
   const existing = await prisma.prediction.findUnique({

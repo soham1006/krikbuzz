@@ -11,6 +11,7 @@ import {
   type PredictionDTO,
 } from "@krikbuzz/shared";
 import { Badge, Button, Card } from "@/components/ui/primitives";
+import { SimulationBadge, SimulationNotice } from "@/components/match/SimulationBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/useToast";
 import { api, ApiError } from "@/lib/api";
@@ -28,12 +29,16 @@ export function PredictionsPanel({
   predictions,
   onSubmitted,
   compact = false,
+  isSimulated = false,
+  hasBallByBall = true,
 }: {
   matchId: string;
   scoreboard: MatchScoreboard;
   predictions: PredictionDTO[];
   onSubmitted: (prediction: PredictionDTO) => void;
   compact?: boolean;
+  isSimulated?: boolean;
+  hasBallByBall?: boolean;
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -41,6 +46,31 @@ export function PredictionsPanel({
   const [submitting, setSubmitting] = useState(false);
 
   const targetOver = scoreboard.nextPredictableOver;
+
+  if (!hasBallByBall && !isSimulated) {
+    return (
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Target className="h-4 w-4 text-accent-cyan" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-ink-primary">Over Predictions</h2>
+          </div>
+          <Badge variant="default">Unavailable</Badge>
+        </div>
+        <div className="space-y-3 p-4">
+          <p className="text-xs leading-relaxed text-ink-secondary">
+            Over-by-over run predictions require verified ball-by-ball delivery data, which is unavailable on the free Cricket Data API plan. Predictions are never scored from fabricated overs.
+          </p>
+          <Link
+            href="/matches/demo"
+            className="inline-flex h-8 items-center rounded-md border border-accent-amber/40 bg-accent-amber/10 px-3 text-xs font-semibold text-accent-amber transition hover:bg-accent-amber/20"
+          >
+            Try Predictions on Demo Simulation
+          </Link>
+        </div>
+      </Card>
+    );
+  }
 
   const existingForTarget = useMemo(
     () =>
@@ -86,12 +116,13 @@ export function PredictionsPanel({
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex items-center gap-2">
           <Target className="h-4 w-4 text-accent-lime" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-ink-primary">Predict Next Over</h2>
+          {isSimulated && !compact ? <SimulationBadge label="SIMULATED" /> : null}
         </div>
-        <Badge variant={existingForTarget ? "cyan" : isTargetLocked ? "amber" : "live"}>
+        <Badge variant={existingForTarget ? "cyan" : isTargetLocked ? "amber" : "default"}>
           {existingForTarget ? (
             <>
               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -112,6 +143,7 @@ export function PredictionsPanel({
       </div>
 
       <div className="space-y-4 p-4">
+        {isSimulated ? <SimulationNotice /> : null}
         <div className="flex items-center justify-between text-xs text-ink-secondary">
           <span>
             Target: <strong className="text-ink-primary">Over {targetOver.over}</strong> (Innings {((targetOver.innings - 1) % 2) + 1})

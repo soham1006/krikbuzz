@@ -31,6 +31,16 @@ const envSchema = z.object({
   GEMINI_QA_MODEL: z.string().default("gemini-4-hydrogen"),
   GEMINI_MODERATION_MODEL: z.string().default("gemini-3.5-flash-lite"),
   REDIS_URL: z.string().optional().default(""),
+  CRICKET_API_KEY: z.string().optional().default(""),
+  CRICKET_API_BASE_URL: z.string().default("https://api.cricapi.com/v1"),
+  CRICKET_API_DAILY_LIMIT: z.coerce.number().int().min(1).max(100000).default(80),
+  CRICKET_POLL_INTERVAL_ACTIVE_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(900_000),
+  CRICKET_POLL_INTERVAL_IDLE_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(1_800_000),
+  CRICKET_STALE_AFTER_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(1_200_000),
+  CRICKET_SYNC_ENABLED: z
+    .string()
+    .default("true")
+    .transform((v) => v === "true" || v === "1"),
   ADMIN_EMAIL: z.string().optional().default("admin@krikbuzz.live"),
   ADMIN_PASSWORD: z.string().optional().default("ChangeMeAdmin123!"),
   ADMIN_NAME: z.string().optional().default("Krikbuzz Admin"),

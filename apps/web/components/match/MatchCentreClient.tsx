@@ -27,6 +27,7 @@ import { PredictionsPanel } from "@/components/match/PredictionsPanel";
 import { FanChatTab } from "@/components/match/FanChatTab";
 import { AskMatchTab } from "@/components/match/AskMatchTab";
 import { LeaderboardWidget } from "@/components/match/LeaderboardWidget";
+import { isMatchSimulated } from "@/components/match/SimulationBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { useMatchSocket } from "@/hooks/useMatchSocket";
 import { useToast } from "@/hooks/useToast";
@@ -143,6 +144,14 @@ export function MatchCentreClient({ matchId }: { matchId: string }) {
     onScoreboard: useCallback((sb: MatchScoreboard) => {
       setScoreboard(sb);
     }, []),
+    onMatchUpdate: useCallback(
+      (updated: MatchDTO) => {
+        if (updated.id !== matchId) return;
+        setMatch(updated);
+        setScoreboard(updated.scoreboard);
+      },
+      [matchId]
+    ),
     onPredictionsScored: useCallback(
       (evt: { innings: number; over: number; totalRuns: number; actualBucket: string; scoredCount: number }) => {
         void api.getLeaderboard(matchId).then((r) => setLeaderboard(r.leaderboard)).catch(() => {});
@@ -201,6 +210,9 @@ export function MatchCentreClient({ matchId }: { matchId: string }) {
     );
   }
 
+  const isSim = isMatchSimulated(match);
+  const hasBallByBall = match.hasBallByBall ?? isSim;
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
       <ScoreboardHero
@@ -220,7 +232,10 @@ export function MatchCentreClient({ matchId }: { matchId: string }) {
             {TABS.map((tab, idx) => {
               const selected = activeTab === tab.key;
               const Icon = tab.icon;
-              return (
+              const isSim = isMatchSimulated(match);
+  const hasBallByBall = match.hasBallByBall ?? isSim;
+
+  return (
                 <button
                   key={tab.key}
                   ref={(el) => {
@@ -253,13 +268,33 @@ export function MatchCentreClient({ matchId }: { matchId: string }) {
           </div>
 
           <div role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="min-w-0">
-            {activeTab === "commentary" ? <CommentaryTab balls={balls} /> : null}
-            {activeTab === "scorecard" ? <ScorecardTab scoreboard={scoreboard} /> : null}
+            {activeTab === "commentary" ? (
+              <CommentaryTab
+                balls={balls}
+                isSimulated={isSim}
+                hasBallByBall={hasBallByBall}
+                lastSyncedAt={match.lastSyncedAt}
+                isDataDelayed={match.isDataDelayed}
+              />
+            ) : null}
+            {activeTab === "scorecard" ? (
+              <ScorecardTab
+                scoreboard={scoreboard}
+                isSimulated={isSim}
+                source={match.source}
+                hasBallByBall={hasBallByBall}
+                providerScores={match.providerScores ?? []}
+                lastSyncedAt={match.lastSyncedAt}
+                isDataDelayed={match.isDataDelayed}
+              />
+            ) : null}
             {activeTab === "predictions" ? (
               <PredictionsPanel
                 matchId={matchId}
                 scoreboard={scoreboard}
                 predictions={myPredictions}
+                isSimulated={isSim}
+                hasBallByBall={hasBallByBall}
                 onSubmitted={(p) => setMyPredictions((prev) => [p, ...prev])}
               />
             ) : null}
@@ -272,7 +307,13 @@ export function MatchCentreClient({ matchId }: { matchId: string }) {
                 }
               />
             ) : null}
-            {activeTab === "ask" ? <AskMatchTab matchId={matchId} /> : null}
+            {activeTab === "ask" ? (
+              <AskMatchTab
+                matchId={matchId}
+                hasBallByBall={hasBallByBall}
+                isSimulated={isSim}
+              />
+            ) : null}
           </div>
         </div>
 
@@ -281,6 +322,8 @@ export function MatchCentreClient({ matchId }: { matchId: string }) {
             matchId={matchId}
             scoreboard={scoreboard}
             predictions={myPredictions}
+            isSimulated={isSim}
+            hasBallByBall={hasBallByBall}
             onSubmitted={(p) => setMyPredictions((prev) => [p, ...prev])}
             compact
           />

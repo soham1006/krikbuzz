@@ -11,6 +11,9 @@ export const MAX_OVERS_T20 = 20;
 export const MAX_WICKETS = 10;
 export const DEMO_MATCH_ID = "demo";
 
+export const SIMULATION_DISCLAIMER =
+  "Simulated match data — not an actual live fixture.";
+
 export const CHAT_RATE_LIMIT = {
   MAX_MESSAGES: 5,
   WINDOW_MS: 10_000,

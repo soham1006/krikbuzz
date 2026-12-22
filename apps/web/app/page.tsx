@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Bot,
   Flame,
+  Globe,
   MessageCircle,
   Radio,
   ShieldCheck,
@@ -17,16 +18,26 @@ import {
 } from "lucide-react";
 import {
   DEMO_MATCH_ID,
+  SIMULATION_DISCLAIMER,
   formatDeliveryLabel,
+  selectFeaturedMatch,
   type BallDTO,
+  type CricketProviderStatus,
   type LeaderboardEntry,
   type MatchDTO,
   type MatchScoreboard,
   type PredictionDTO,
 } from "@krikbuzz/shared";
-import { Badge, Card, LiveDot, Skeleton } from "@/components/ui/primitives";
+import { Badge, Card, Skeleton } from "@/components/ui/primitives";
 import { AnimatedNumber } from "@/components/match/AnimatedNumber";
 import { BallChip } from "@/components/match/BallChip";
+import {
+  LastUpdatedLabel,
+  MatchStatusBadge,
+  SimulationBadge,
+  SimulationNotice,
+} from "@/components/match/SimulationBadge";
+import { formatIstDateTime } from "@/lib/utils";
 import { TeamBadge } from "@/components/match/TeamBadge";
 import { LeaderboardWidget } from "@/components/match/LeaderboardWidget";
 import { useAuth } from "@/hooks/useAuth";
@@ -35,6 +46,8 @@ import { api } from "@/lib/api";
 
 export default function HomePage() {
   const { user } = useAuth();
+  const [matches, setMatches] = useState<MatchDTO[]>([]);
+  const [providerStatus, setProviderStatus] = useState<CricketProviderStatus | null>(null);
   const [match, setMatch] = useState<MatchDTO | null>(null);
   const [scoreboard, setScoreboard] = useState<MatchScoreboard | null>(null);
   const [recentBalls, setRecentBalls] = useState<BallDTO[]>([]);
@@ -44,20 +57,28 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     async function load() {
       try {
-        const [matchRes, ballsRes, lbRes] = await Promise.all([
+        const [matchesRes, provRes, matchRes, ballsRes, lbRes] = await Promise.all([
+          api.getMatches(),
+          api.getProviderStatus().catch(() => null),
           api.getMatch(DEMO_MATCH_ID),
           api.getBalls(DEMO_MATCH_ID, 0, 120),
           api.getLeaderboard(DEMO_MATCH_ID),
         ]);
         if (!active) return;
+        setMatches(matchesRes.matches);
+        setProviderStatus(provRes);
         setMatch(matchRes.match);
         setScoreboard(matchRes.match.scoreboard);
         setRecentBalls(ballsRes.balls);
         setLeaderboard(lbRes.leaderboard);
       } catch {
-        // handled cleanly via empty/offline fallback UI
+        // Retry automatically until the API/DB is reachable (no manual refresh needed)
+        if (active) {
+          retryTimer = setTimeout(() => void load(), 3000);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -65,6 +86,7 @@ export default function HomePage() {
     void load();
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, []);
 
@@ -78,6 +100,12 @@ export default function HomePage() {
       .then((res) => setMyPredictions(res.predictions))
       .catch(() => {});
   }, [user]);
+
+  const featured = useMemo(() => selectFeaturedMatch(matches), [matches]);
+  const heroRealMatch = featured.match;
+  const liveRealMatches = featured.grouped.live;
+  const upcomingRealMatches = featured.grouped.upcoming;
+  const recentRealResults = featured.grouped.recentResults;
 
   useMatchSocket({
     matchId: DEMO_MATCH_ID,
@@ -94,12 +122,25 @@ export default function HomePage() {
     onScoreboard: useCallback((sb: MatchScoreboard) => {
       setScoreboard(sb);
     }, []),
+    onMatchUpdate: useCallback((updated: MatchDTO) => {
+      setMatches((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    }, []),
     onPredictionsScored: useCallback(() => {
       void api.getLeaderboard(DEMO_MATCH_ID).then((r) => setLeaderboard(r.leaderboard)).catch(() => {});
       if (user) {
         void api.getMyPredictions(DEMO_MATCH_ID).then((r) => setMyPredictions(r.predictions)).catch(() => {});
       }
     }, [user]),
+  });
+
+  // Subscribe to real international hero match updates via WebSocket when one exists
+  useMatchSocket({
+    matchId: heroRealMatch?.id ?? "",
+    initialLastSeq: 0,
+    enabled: Boolean(heroRealMatch?.id),
+    onMatchUpdate: useCallback((updated: MatchDTO) => {
+      setMatches((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    }, []),
   });
 
   const trendingMoments = useMemo(() => {
@@ -114,31 +155,38 @@ export default function HomePage() {
       <section className="broadcast-grid relative border-b border-line bg-bg-secondary/50">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:py-14">
           <div>
-            <Badge variant="live" className="mb-4">
-              <LiveDot />
-              <span>Real-Time Match Engine</span>
-            </Badge>
+            {heroRealMatch ? (
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <MatchStatusBadge match={heroRealMatch} />
+                <LastUpdatedLabel iso={heroRealMatch.lastSyncedAt} delayed={heroRealMatch.isDataDelayed} />
+              </div>
+            ) : (
+              <Badge variant="cyan" className="mb-4">
+                <Globe className="h-3 w-3" aria-hidden="true" />
+                <span>INTERNATIONAL CRICKET HUB</span>
+              </Badge>
+            )}
             <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-ink-primary sm:text-5xl lg:text-6xl">
               CRICKET.{" "}
               <span className="text-accent-lime">WITHOUT THE WAIT.</span>
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-secondary sm:text-lg">
-              Every delivery. Every prediction. Every conversation. Live.
+              Verified international scores alongside an always-running demo simulation with predictions and AI analyst Q&amp;A.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
-                href="/matches/demo"
+                href={heroRealMatch ? `/matches/${heroRealMatch.id}` : "/matches"}
                 className="inline-flex h-11 items-center gap-2 rounded-md bg-accent-lime px-5 text-sm font-bold text-bg transition hover:bg-[#d5ff78]"
               >
-                <span>Open Match Centre</span>
+                <span>{heroRealMatch ? "Open Featured Match" : "Browse Matches"}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
-                href="/predictions"
+                href="/matches/demo"
                 className="inline-flex h-11 items-center gap-2 rounded-md border border-line-strong bg-bg-card px-5 text-sm font-semibold text-ink-primary transition hover:bg-bg-elevated"
               >
-                <Target className="h-4 w-4 text-accent-cyan" aria-hidden="true" />
-                <span>Predict Next Over</span>
+                <Target className="h-4 w-4 text-accent-amber" aria-hidden="true" />
+                <span>Open Demo Simulation</span>
               </Link>
             </div>
           </div>
@@ -150,65 +198,66 @@ export default function HomePage() {
           >
             {loading ? (
               <Skeleton className="h-64 w-full" />
-            ) : match && scoreboard ? (
+            ) : heroRealMatch ? (
               <Card className="overflow-hidden border-line-strong bg-bg-card">
-                <div className="flex items-center justify-between border-b border-line bg-bg-secondary/80 px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="live">
-                      <LiveDot />
-                      <span>LIVE</span>
-                    </Badge>
-                    <span className="text-xs font-medium text-ink-secondary">{match.series}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg-secondary/80 px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <MatchStatusBadge match={heroRealMatch} />
+                    <span className="truncate text-xs font-medium text-ink-secondary">
+                      {heroRealMatch.series}
+                    </span>
                   </div>
-                  <span className="num font-mono text-xs text-ink-muted">{match.format}</span>
+                  <span className="num font-mono text-xs text-ink-muted">{heroRealMatch.format}</span>
                 </div>
 
                 <div className="space-y-4 p-5">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <TeamBadge
-                        shortName={scoreboard.battingTeam}
-                        color={scoreboard.battingTeam === match.teamAShort ? match.teamAColor : match.teamBColor}
+                        shortName={heroRealMatch.teamAShort}
+                        color={heroRealMatch.teamAColor}
                         size="lg"
-                        batting
+                        batting={heroRealMatch.status === "live"}
                       />
                       <div>
                         <p className="font-display text-2xl font-extrabold tracking-wide text-ink-primary">
-                          {scoreboard.battingTeam} vs {scoreboard.bowlingTeam}
+                          {heroRealMatch.teamAShort} vs {heroRealMatch.teamBShort}
                         </p>
                         <p className="text-xs text-ink-secondary">
-                          Batting: {scoreboard.battingTeam === match.teamAShort ? match.teamA : match.teamB}
+                          {heroRealMatch.teamA} vs {heroRealMatch.teamB}
                         </p>
                       </div>
                     </div>
 
-                    <div className="text-right">
-                      <div className="font-display text-4xl font-extrabold text-ink-primary">
-                        <AnimatedNumber value={scoreboard.runs} className="text-accent-lime" />
-                        <span className="text-ink-muted">/</span>
-                        <AnimatedNumber value={scoreboard.wickets} />
+                    {heroRealMatch.providerScores && heroRealMatch.providerScores.length > 0 ? (
+                      <div className="num text-right">
+                        <div className="font-display text-3xl font-extrabold text-accent-lime">
+                          {heroRealMatch.providerScores[heroRealMatch.providerScores.length - 1].runs}/
+                          {heroRealMatch.providerScores[heroRealMatch.providerScores.length - 1].wickets}
+                        </div>
+                        <p className="text-xs font-semibold text-ink-secondary">
+                          {heroRealMatch.providerScores[heroRealMatch.providerScores.length - 1].overs} ov
+                        </p>
                       </div>
-                      <p className="num text-xs font-semibold text-ink-secondary">
-                        {scoreboard.overs} ov • RR <span className="text-accent-cyan">{scoreboard.runRate.toFixed(2)}</span>
-                      </p>
-                    </div>
+                    ) : null}
                   </div>
 
-                  <div className="rounded-md border border-line bg-bg-secondary/75 px-3 py-2 text-xs font-medium text-ink-primary">
-                    {scoreboard.statusText}
+                  <div className="space-y-1.5 rounded-md border border-line bg-bg-secondary/60 px-3 py-2 text-xs text-ink-primary">
+                    <p className="font-medium">{heroRealMatch.statusText}</p>
+                    <p className="text-[11px] text-ink-muted">
+                      {heroRealMatch.startTimeUtc ? `${formatIstDateTime(heroRealMatch.startTimeUtc)}` : ""}
+                      {heroRealMatch.startTimeUtc && heroRealMatch.venue && heroRealMatch.venue !== "TBD" ? " • " : ""}
+                      {heroRealMatch.venue && heroRealMatch.venue !== "TBD" ? heroRealMatch.venue : ""}
+                    </p>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-1.5 overflow-x-auto">
-                      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                        Over {scoreboard.currentOver}
-                      </span>
-                      {scoreboard.currentOverBalls.map((b) => (
-                        <BallChip key={b.seq} ball={b} size="sm" />
-                      ))}
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <LastUpdatedLabel
+                      iso={heroRealMatch.lastSyncedAt}
+                      delayed={heroRealMatch.isDataDelayed}
+                    />
                     <Link
-                      href="/matches/demo"
+                      href={`/matches/${heroRealMatch.id}`}
                       className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-lime hover:underline"
                     >
                       <span>View Match Centre</span>
@@ -218,19 +267,220 @@ export default function HomePage() {
                 </div>
               </Card>
             ) : (
-              <Card className="p-6 text-sm text-ink-secondary">
-                Connecting to live match feed...
+              <Card className="overflow-hidden border-line-strong bg-bg-card p-6">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-accent-cyan/35 bg-accent-cyan/10 text-accent-cyan">
+                    <Globe className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-2">
+                    <h2 className="font-display text-xl font-bold uppercase tracking-wide text-ink-primary">
+                      {providerStatus && !providerStatus.configured
+                        ? "Live International Feed Not Configured"
+                        : "No live international matches right now."}
+                    </h2>
+                    <p className="text-xs leading-relaxed text-ink-secondary">
+                      {providerStatus && !providerStatus.configured
+                        ? "Add CRICKET_API_KEY in the backend .env to sync genuine Test, ODI, and T20I fixtures from Cricket Data API (free tier ~100 req/day). We never label simulated data as a real live fixture."
+                        : providerStatus?.quotaExhausted
+                          ? "Daily Cricket Data API quota guard reached. Cached international fixtures resume after the UTC reset."
+                          : "No live international matches, upcoming fixtures, or results from the last 48 hours are currently available. Older completed matches remain accessible in the Matches archive."}
+                    </p>
+                    {providerStatus?.lastSuccessAt ? (
+                      <LastUpdatedLabel iso={providerStatus.lastSuccessAt} />
+                    ) : null}
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <Link
+                        href="/matches"
+                        className="inline-flex h-8 items-center rounded-md border border-line-strong bg-bg-secondary px-3 text-xs font-semibold text-ink-primary hover:bg-bg-elevated"
+                      >
+                        Matches Directory
+                      </Link>
+                      <Link
+                        href="/matches/demo"
+                        className="inline-flex h-8 items-center rounded-md border border-accent-amber/40 bg-accent-amber/10 px-3 text-xs font-semibold text-accent-amber hover:bg-accent-amber/20"
+                      >
+                        Try Demo Simulation
+                      </Link>
+                    </div>
+                  </div>
+                </div>
               </Card>
             )}
           </motion.div>
         </div>
       </section>
 
-      <section aria-labelledby="live-now-heading" className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="live-now-heading" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide text-ink-primary">
-            <Radio className="h-5 w-5 text-accent-lime" aria-hidden="true" />
-            Live Now
+      {liveRealMatches.length > 0 || upcomingRealMatches.length > 0 || recentRealResults.length > 0 ? (
+        <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6">
+          {providerStatus?.lastSuccessAt ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 text-xs text-ink-muted">
+              <span>International cricket feed powered by Cricket Data API</span>
+              <LastUpdatedLabel iso={providerStatus.lastSuccessAt} />
+            </div>
+          ) : null}
+
+          {liveRealMatches.length > 0 ? (
+            <section aria-labelledby="live-intl-heading">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="live-intl-heading" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide text-ink-primary">
+                  <Radio className="h-5 w-5 text-accent-lime" aria-hidden="true" />
+                  Live International Matches
+                </h2>
+                <Link href="/matches" className="text-xs font-semibold text-accent-cyan hover:underline">
+                  All matches
+                </Link>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {liveRealMatches.map((m) => (
+                  <Card key={m.id} className="flex flex-col justify-between gap-3 border-accent-lime/35 p-4">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <MatchStatusBadge match={m} />
+                        <span className="num font-mono text-[11px] text-ink-muted">{m.format}</span>
+                      </div>
+                      <p className="text-sm font-bold text-ink-primary">
+                        {m.teamA} vs {m.teamB}
+                      </p>
+                      <p className="truncate text-xs text-ink-secondary">{m.series}</p>
+                      {m.providerScores && m.providerScores.length > 0 ? (
+                        <div className="num space-y-0.5 text-xs text-ink-secondary">
+                          {m.providerScores.slice(0, 2).map((s, idx) => (
+                            <p key={`${m.id}-${idx}`} className="flex justify-between gap-2">
+                              <span className="truncate">{s.inning}</span>
+                              <strong className="shrink-0 text-accent-lime">
+                                {s.runs}/{s.wickets} ({s.overs})
+                              </strong>
+                            </p>
+                          ))}
+                        </div>
+                      ) : null}
+                      <p className="text-xs font-medium text-ink-primary">{m.statusText}</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
+                      <LastUpdatedLabel iso={m.lastSyncedAt} delayed={m.isDataDelayed} />
+                      <Link
+                        href={`/matches/${m.id}`}
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-lime hover:underline"
+                      >
+                        <span>Open</span>
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {upcomingRealMatches.length > 0 ? (
+            <section aria-labelledby="upcoming-intl-heading">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="upcoming-intl-heading" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide text-ink-primary">
+                  <Globe className="h-5 w-5 text-accent-cyan" aria-hidden="true" />
+                  Upcoming International Fixtures
+                </h2>
+                <Link href="/matches" className="text-xs font-semibold text-accent-cyan hover:underline">
+                  View schedule ({upcomingRealMatches.length})
+                </Link>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {upcomingRealMatches.slice(0, 6).map((m) => (
+                  <Card key={m.id} className="flex flex-col justify-between gap-3 p-4">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <MatchStatusBadge match={m} />
+                        <span className="num font-mono text-[11px] text-ink-muted">{m.format}</span>
+                      </div>
+                      <p className="text-sm font-bold text-ink-primary">
+                        {m.teamA} vs {m.teamB}
+                      </p>
+                      <p className="truncate text-xs text-ink-secondary">{m.series}</p>
+                      {m.startTimeUtc ? (
+                        <p className="num text-xs font-semibold text-accent-cyan">
+                          {formatIstDateTime(m.startTimeUtc)}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
+                      <span className="truncate text-[11px] text-ink-muted">
+                        {m.venue && m.venue !== "TBD" ? m.venue : "Venue TBA"}
+                      </span>
+                      <Link
+                        href={`/matches/${m.id}`}
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-cyan hover:underline"
+                      >
+                        <span>Details</span>
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {recentRealResults.length > 0 ? (
+            <section aria-labelledby="recent-intl-heading">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="recent-intl-heading" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide text-ink-primary">
+                  <Trophy className="h-5 w-5 text-ink-secondary" aria-hidden="true" />
+                  Recent Results (Last 48 Hours)
+                </h2>
+                <Link href="/matches#archive" className="text-xs font-semibold text-accent-cyan hover:underline">
+                  Full archive
+                </Link>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {recentRealResults.slice(0, 6).map((m) => (
+                  <Card key={m.id} className="flex flex-col justify-between gap-3 p-4">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <MatchStatusBadge match={m} />
+                        <span className="num font-mono text-[11px] text-ink-muted">{m.format}</span>
+                      </div>
+                      <p className="text-sm font-bold text-ink-primary">
+                        {m.teamA} vs {m.teamB}
+                      </p>
+                      <p className="truncate text-xs text-ink-secondary">{m.series}</p>
+                      {m.providerScores && m.providerScores.length > 0 ? (
+                        <div className="num space-y-0.5 text-xs text-ink-secondary">
+                          {m.providerScores.slice(0, 2).map((s, idx) => (
+                            <p key={`${m.id}-${idx}`} className="flex justify-between gap-2">
+                              <span className="truncate">{s.inning}</span>
+                              <strong className="shrink-0 text-ink-primary">
+                                {s.runs}/{s.wickets} ({s.overs})
+                              </strong>
+                            </p>
+                          ))}
+                        </div>
+                      ) : null}
+                      <p className="text-xs font-medium text-accent-lime">{m.statusText}</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
+                      <span className="num text-[11px] text-ink-muted">
+                        {formatIstDateTime(m.startTimeUtc)}
+                      </span>
+                      <Link
+                        href={`/matches/${m.id}`}
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-cyan hover:underline"
+                      >
+                        <span>Summary</span>
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+
+      <section aria-labelledby="demo-sim-heading" className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="demo-sim-heading" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide text-ink-primary">
+            <Radio className="h-5 w-5 text-accent-amber" aria-hidden="true" />
+            Demo Simulation
           </h2>
           <Link href="/matches" className="text-xs font-semibold text-accent-cyan hover:underline">
             All matches
@@ -238,22 +488,28 @@ export default function HomePage() {
         </div>
 
         {match && scoreboard ? (
-          <Card className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+          <Card className="flex flex-col justify-between gap-4 border-accent-amber/25 p-5 sm:flex-row sm:items-center">
             <div className="flex items-center gap-4">
               <TeamBadge shortName={match.teamAShort} color={match.teamAColor} batting={scoreboard.battingTeam === match.teamAShort} />
               <div>
-                <p className="text-sm font-bold text-ink-primary">
-                  {match.teamA} ({match.teamAShort}) vs {match.teamB} ({match.teamBShort})
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold text-ink-primary">
+                    {match.teamA} ({match.teamAShort}) vs {match.teamB} ({match.teamBShort})
+                  </p>
+                  <SimulationBadge label="SIMULATED" />
+                </div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
                   {match.venue} • {scoreboard.statusText}
                 </p>
+                <SimulationNotice className="mt-1" text={match.simulationNotice ?? SIMULATION_DISCLAIMER} />
               </div>
             </div>
             <div className="flex items-center justify-between gap-5 sm:justify-end">
               <div className="num text-right">
                 <p className="font-display text-2xl font-extrabold text-accent-lime">
-                  {scoreboard.battingTeam} {scoreboard.runs}/{scoreboard.wickets}
+                  {scoreboard.battingTeam}{" "}
+                  <AnimatedNumber value={scoreboard.runs} className="text-accent-lime" />/
+                  <AnimatedNumber value={scoreboard.wickets} />
                 </p>
                 <p className="text-xs text-ink-secondary">{scoreboard.overs} overs</p>
               </div>
@@ -261,7 +517,7 @@ export default function HomePage() {
                 href="/matches/demo"
                 className="inline-flex h-9 items-center rounded-md bg-accent-lime px-4 text-xs font-bold text-bg transition hover:bg-[#d5ff78]"
               >
-                Watch Live
+                Open Simulation
               </Link>
             </div>
           </Card>

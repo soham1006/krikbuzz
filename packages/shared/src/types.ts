@@ -120,13 +120,49 @@ export interface MatchScoreboard {
   currentOverBalls: BallDTO[];
   lastBall: BallDTO | null;
   lastSeq: number;
-  status: "live" | "innings_break" | "completed" | "scheduled";
+  status: "live" | "innings_break" | "completed" | "scheduled" | "upcoming";
   statusText: string;
   firstInnings: InningsSummary | null;
   secondInnings: InningsSummary | null;
   activeInnings: InningsSummary;
   partnership: { runs: number; balls: number };
   recentOvers: OverSummary[];
+}
+
+export type MatchSource = "simulator" | "cricapi";
+
+export interface ProviderInningScore {
+  inning: string;
+  runs: number;
+  wickets: number;
+  overs: number;
+}
+
+export interface ProviderTeamInfo {
+  name: string;
+  shortname: string;
+  img?: string;
+}
+
+export interface CricketProviderStatus {
+  configured: boolean;
+  provider: "cricapi";
+  pollingActive: boolean;
+  hasLeaderLock: boolean;
+  dateKey: string;
+  requestsUsed: number;
+  dailyLimit: number;
+  providerHitsToday: number | null;
+  quotaExhausted: boolean;
+  lastRequestAt: string | null;
+  lastSuccessAt: string | null;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  blockedUntil: string | null;
+  activePollIntervalMs: number;
+  idlePollIntervalMs: number;
+  staleAfterMs: number;
+  realMatchCount: number;
 }
 
 export interface MatchDTO {
@@ -142,8 +178,22 @@ export interface MatchDTO {
   teamB: string;
   teamBShort: string;
   teamBColor: string;
-  status: "live" | "innings_break" | "completed" | "scheduled";
+  status: "live" | "innings_break" | "completed" | "scheduled" | "upcoming";
   statusText: string;
+  source?: MatchSource;
+  providerMatchId?: string | null;
+  matchType?: string | null;
+  isInternational?: boolean;
+  startTimeUtc?: string | null;
+  providerScores?: ProviderInningScore[] | null;
+  providerTeamInfo?: ProviderTeamInfo[] | null;
+  matchStarted?: boolean;
+  matchEnded?: boolean;
+  hasBallByBall?: boolean;
+  lastSyncedAt?: string | null;
+  isDataDelayed?: boolean;
+  isSimulated?: boolean;
+  simulationNotice?: string | null;
   lastSeq: number;
   cycle: number;
   cycleStartSeq: number;
@@ -211,5 +261,6 @@ export type WsServerEvent =
       scoredCount: number;
     }
   | { type: "scoreboard"; scoreboard: MatchScoreboard }
+  | { type: "match_update"; match: MatchDTO }
   | { type: "pong"; ts: number }
   | { type: "error"; message: string };

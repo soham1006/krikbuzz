@@ -1,7 +1,7 @@
 import type { AskMatchResponse, MatchScoreboard } from "@krikbuzz/shared";
 import { env } from "../config/env.js";
 import { logger } from "../config/logger.js";
-import { getMatchScoreboard } from "../matches/service.js";
+import { getMatchDetails, getMatchScoreboard } from "../matches/service.js";
 import { isGeminiConfigured, runGeminiText } from "./client.js";
 
 export type AskIntent =
@@ -219,7 +219,54 @@ export async function answerMatchQuestion(matchId: string, question: string): Pr
     return { answer: UNKNOWN_ANSWER, intent: "unknown", grounded: true, aiPowered: false, sources: [] };
   }
   const intent = classifyAskIntent(cleanQuestion);
-  const scoreboard = await getMatchScoreboard(matchId);
+  const match = await getMatchDetails(matchId);
+
+  // For real CricAPI fixtures without ball-by-ball data, NEVER fabricate player or over details
+  if (match.source === "cricapi" && !match.hasBallByBall) {
+    const detailedIntents = new Set(["top_scorer", "current_batter", "sixes", "fours", "last_over", "current_bowler", "top_bowler", "extras", "partnership", "unknown"]);
+    if (detailedIntents.has(intent)) {
+      return {
+        answer:
+          "Detailed ball-by-ball and individual player statistics are unavailable for this international fixture on the current Cricket Data API free plan. I can answer questions about the match score, status, venue, teams, and format.",
+        intent,
+        grounded: true,
+        aiPowered: false,
+        sources: ["Cricket Data API summary"],
+      };
+    }
+    const scoreLines = (match.providerScores ?? [])
+      .map((s) => `${s.inning}: ${s.runs}/${s.wickets} (${s.overs} ov)`)
+      .join(" | ");
+    const summaryText = `${match.title} (${match.format}) at ${match.venue}. Status: ${match.statusText}.${scoreLines ? ` Scores: ${scoreLines}.` : ""}${match.lastSyncedAt ? ` Last synced: ${match.lastSyncedAt}.` : ""}`;
+    if (!isGeminiConfigured()) {
+      return {
+        answer: summaryText,
+        intent,
+        grounded: true,
+        aiPowered: false,
+        sources: ["Cricket Data API summary"],
+        data: { title: match.title, venue: match.venue, status: match.status, statusText: match.statusText, scores: match.providerScores ?? [], lastSyncedAt: match.lastSyncedAt },
+      };
+    }
+    try {
+      const response = await runGeminiText({
+        model: env.GEMINI_QA_MODEL,
+        systemInstruction:
+          "You are Krikbuzz Live's grounded cricket analyst. Answer strictly from VERIFIED_FACTS in 1-2 sentences. " +
+          "Do NOT invent ball events, batters, bowlers, or statistics not present in VERIFIED_FACTS.",
+        input: `QUESTION: ${cleanQuestion}\nVERIFIED_FACTS:\n${JSON.stringify({ title: match.title, format: match.format, venue: match.venue, status: match.status, statusText: match.statusText, scores: match.providerScores ?? [], lastSyncedAt: match.lastSyncedAt })}`,
+        timeoutMs: 6000,
+      });
+      if (response && response.length > 0) {
+        return { answer: response, intent, grounded: true, aiPowered: true, sources: ["Cricket Data API summary"] };
+      }
+    } catch (err) {
+      logger.warn("Gemini Ask the Match failed on provider match; using factual summary", { matchId, error: err instanceof Error ? err.message : String(err) });
+    }
+    return { answer: summaryText, intent, grounded: true, aiPowered: false, sources: ["Cricket Data API summary"] };
+  }
+
+  const scoreboard = match.scoreboard;
   const built = intent === "unknown" ? findPlayerStats(cleanQuestion, scoreboard) : buildFactsForIntent(intent, scoreboard);
   if (!built) {
     return { answer: UNKNOWN_ANSWER, intent, grounded: true, aiPowered: false, sources: [] };

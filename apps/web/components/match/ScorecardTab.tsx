@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import type { InningsSummary, MatchScoreboard } from "@krikbuzz/shared";
-import { Card } from "@/components/ui/primitives";
+import type { InningsSummary, MatchScoreboard, ProviderInningScore } from "@krikbuzz/shared";
+import { Badge, Card, EmptyState } from "@/components/ui/primitives";
 import { MatchChart } from "@/components/match/MatchChart";
+import { LastUpdatedLabel, SimulationBadge, SimulationNotice } from "@/components/match/SimulationBadge";
 import { cn } from "@/lib/utils";
+import { ListOrdered } from "lucide-react";
 
 function InningsCard({ summary }: { summary: InningsSummary }) {
   const playedBatters = summary.batters.filter(
@@ -138,9 +140,87 @@ function InningsCard({ summary }: { summary: InningsSummary }) {
   );
 }
 
-export function ScorecardTab({ scoreboard }: { scoreboard: MatchScoreboard }) {
+export function ScorecardTab({
+  scoreboard,
+  isSimulated = false,
+  source,
+  hasBallByBall = true,
+  providerScores,
+  lastSyncedAt,
+  isDataDelayed = false,
+}: {
+  scoreboard: MatchScoreboard;
+  isSimulated?: boolean;
+  source?: "simulator" | "cricapi";
+  hasBallByBall?: boolean;
+  providerScores?: ProviderInningScore[];
+  lastSyncedAt?: string | null;
+  isDataDelayed?: boolean;
+}) {
   const hasSecond = Boolean(scoreboard.secondInnings);
   const [selectedInnings, setSelectedInnings] = useState<1 | 2>(hasSecond ? 2 : 1);
+
+  if (source === "cricapi" && !hasBallByBall) {
+    const scores = providerScores ?? [];
+    return (
+      <div className="space-y-4">
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg-secondary/70 px-4 py-3">
+            <div>
+              <h3 className="font-display text-lg font-bold tracking-wide text-ink-primary">
+                Innings Totals
+              </h3>
+              <p className="text-xs text-ink-secondary">
+                Verified scoreboard summary from Cricket Data API
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <LastUpdatedLabel iso={lastSyncedAt} delayed={isDataDelayed} />
+              <Badge variant="amber">Summary Only</Badge>
+            </div>
+          </div>
+
+          {scores.length === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={<ListOrdered className="h-5 w-5 text-accent-cyan" aria-hidden="true" />}
+                title="No innings scores reported yet"
+                description="This fixture has not posted innings totals on Cricket Data API yet."
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <caption className="sr-only">Verified innings totals</caption>
+                <thead className="border-b border-line bg-bg-secondary/40 text-[11px] uppercase tracking-wider text-ink-muted">
+                  <tr>
+                    <th scope="col" className="px-4 py-2.5 font-semibold">Innings</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-semibold">Runs</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-semibold">Wickets</th>
+                    <th scope="col" className="px-4 py-2.5 text-right font-semibold">Overs</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {scores.map((s, idx) => (
+                    <tr key={`${s.inning}-${idx}`} className="hover:bg-bg-secondary/40">
+                      <td className="px-4 py-3 font-medium text-ink-primary">{s.inning}</td>
+                      <td className="num px-3 py-3 text-right font-bold text-accent-lime">{s.runs}</td>
+                      <td className="num px-3 py-3 text-right text-ink-primary">{s.wickets}</td>
+                      <td className="num px-4 py-3 text-right text-ink-secondary">{s.overs}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="border-t border-line bg-bg-secondary/40 px-4 py-3 text-xs text-ink-secondary">
+            Individual batter dismissals, bowling figures, and over-by-over charts require detailed scorecard access on a paid Cricket Data API plan. No player statistics are fabricated.
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   const activeSummary =
     selectedInnings === 2 && scoreboard.secondInnings
@@ -149,6 +229,12 @@ export function ScorecardTab({ scoreboard }: { scoreboard: MatchScoreboard }) {
 
   return (
     <div className="space-y-4">
+      {isSimulated ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent-amber/30 bg-accent-amber/5 px-3.5 py-2.5">
+          <SimulationBadge />
+          <SimulationNotice />
+        </div>
+      ) : null}
       {hasSecond ? (
         <div className="inline-flex rounded-md border border-line-strong bg-bg-secondary p-1">
           <button

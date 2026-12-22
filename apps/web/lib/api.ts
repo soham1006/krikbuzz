@@ -2,6 +2,7 @@ import type {
   AskMatchResponse,
   BallDTO,
   ChatMessageDTO,
+  CricketProviderStatus,
   LeaderboardEntry,
   MatchDTO,
   PredictionBucket,
@@ -65,7 +66,9 @@ async function request<T>(path: string, options: RequestInit & { token?: string 
 }
 
 export const api = {
-  health: () => request<{ status: string; ai: string; websocketClients: number; simulatorRunning: boolean; timestamp: string }>("/api/health"),
+  health: () => request<{ status: string; ai: string; redis?: string; cricketApi?: string; websocketClients: number; simulatorRunning: boolean; timestamp: string }>("/api/health"),
+  getProviderStatus: () => request<CricketProviderStatus>("/api/matches/provider-status"),
+  syncProvider: () => request<{ synced: boolean; skippedReason?: string; fetchedTotal: number; internationalCount: number; upsertedCount: number; broadcastCount: number; requestsUsed: number; dailyLimit: number }>("/api/matches/sync", { method: "POST" }),
   signup: (body: { email: string; password: string; name: string }) => request<{ token: string; user: PublicUser }>("/api/auth/signup", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) => request<{ token: string; user: PublicUser }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
   me: (token?: string | null) => request<{ user: PublicUser; stats: { totalPredictions: number; scoredPredictions: number; exactPredictions: number; totalPoints: number; accuracy: number; chatMessages: number }; recentPredictions: PredictionDTO[] }>("/api/auth/me", { token }),
@@ -88,6 +91,7 @@ export const api = {
     request<{
       system: { status: string; uptimeSeconds: number; memoryMb: number; nodeVersion: string; timestamp: string };
       simulator: { running: boolean; matchId: string; intervalMs: number; lastTickAt: string | null; generatedInSession: number };
+      cricketProvider?: CricketProviderStatus | null;
       websocket: { totalClients: number; busMode: string; rooms: Array<{ matchId: string; clients: number }> };
       ai: { configured: boolean; commentaryModel: string; qaModel: string; moderationModel: string; mode: string; commentaryQueueDepth: number };
       analytics: { totalUsers: number; totalBalls: number; totalPredictions: number; totalChatMessages: number; blockedMessages: number };

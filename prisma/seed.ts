@@ -47,8 +47,8 @@ async function seed() {
     update: {},
     create: {
       id: DEMO_MATCH_ID,
-      title: "India vs Australia",
-      series: "Krikbuzz Champions T20 Series",
+      title: "India vs Australia (Demo Simulation)",
+      series: "Demo Simulation — T20 Showcase",
       venue: "Melbourne Cricket Ground",
       format: "T20",
       maxOvers: MAX_OVERS_T20,

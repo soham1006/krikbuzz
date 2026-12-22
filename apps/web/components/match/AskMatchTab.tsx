@@ -23,7 +23,15 @@ const SUGGESTED_QUESTIONS = [
   "How many sixes have been hit?",
 ];
 
-export function AskMatchTab({ matchId }: { matchId: string }) {
+export function AskMatchTab({
+  matchId,
+  hasBallByBall = true,
+  isSimulated = false,
+}: {
+  matchId: string;
+  hasBallByBall?: boolean;
+  isSimulated?: boolean;
+}) {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<QaEntry[]>([]);
@@ -54,6 +62,18 @@ export function AskMatchTab({ matchId }: { matchId: string }) {
     }
   };
 
+  const suggestions =
+    !hasBallByBall && !isSimulated
+      ? [
+          "What is the current score?",
+          "What is the match status?",
+          "Where is this match being played?",
+          "Who is playing in this match?",
+          "What format is this match?",
+          "Who is the top scorer?",
+        ]
+      : SUGGESTED_QUESTIONS;
+
   return (
     <Card className="flex flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
@@ -73,7 +93,7 @@ export function AskMatchTab({ matchId }: { matchId: string }) {
             Suggested Questions
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {SUGGESTED_QUESTIONS.map((q) => (
+            {suggestions.map((q) => (
               <button
                 key={q}
                 type="button"
@@ -95,7 +115,9 @@ export function AskMatchTab({ matchId }: { matchId: string }) {
               </div>
               <p className="text-sm font-medium text-ink-primary">Ask anything about live match stats</p>
               <p className="mt-1 max-w-sm text-xs text-ink-secondary">
-                Every response is computed from verified ball-by-ball records before being phrased by Gemini.
+                {!hasBallByBall && !isSimulated
+                  ? "This international fixture has scoreboard-level summary data only. Ask about score, status, teams, format, or venue — detailed ball-by-ball questions are honestly declined."
+                  : "Every response is computed from verified ball-by-ball records before being phrased by Gemini."}
               </p>
             </div>
           ) : null}

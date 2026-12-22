@@ -12,13 +12,15 @@ import { getBallsSince } from "./matches/service.js";
 import { BallSimulator } from "./simulator/simulator.js";
 import { CommentaryQueue } from "./ai/commentary.js";
 import { getAiStatus } from "./ai/client.js";
+import { CricketPoller } from "./providers/cricapi/poller.js";
 
-export function createApp(overrides?: { wsHub?: WebSocketHub; simulator?: BallSimulator; commentaryQueue?: CommentaryQueue }) {
+export function createApp(overrides?: { wsHub?: WebSocketHub; simulator?: BallSimulator; commentaryQueue?: CommentaryQueue; cricketPoller?: CricketPoller }) {
   const app = express();
   const eventBus = createEventBus(env.REDIS_URL);
   const wsHub = overrides?.wsHub ?? new WebSocketHub({ eventBus, loadBallsSince: (matchId, sinceSeq) => getBallsSince(matchId, sinceSeq) });
   const commentaryQueue = overrides?.commentaryQueue ?? new CommentaryQueue(wsHub, 2);
   const simulator = overrides?.simulator ?? new BallSimulator({ matchId: env.DEMO_MATCH_ID, intervalMs: env.SIMULATOR_INTERVAL_MS, wsHub, commentaryQueue });
+  const cricketPoller = overrides?.cricketPoller ?? new CricketPoller({ wsHub });
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(cors({
@@ -43,6 +45,7 @@ export function createApp(overrides?: { wsHub?: WebSocketHub; simulator?: BallSi
             ? "connected"
             : "disconnected"
           : "in-memory",
+      cricketApi: cricketPoller.isConfigured() ? "configured" : "not-configured",
       websocketClients: wsStats.totalClients,
       simulatorRunning: simulator.getStatus().running,
       timestamp: new Date().toISOString(),
@@ -50,9 +53,9 @@ export function createApp(overrides?: { wsHub?: WebSocketHub; simulator?: BallSi
   });
 
   app.use("/api/auth", authRouter);
-  app.use("/api/matches", createMatchesRouter({ wsHub, simulator }));
-  app.use("/api/admin", createAdminRouter({ wsHub, simulator, commentaryQueue }));
+  app.use("/api/matches", createMatchesRouter({ wsHub, simulator, cricketPoller }));
+  app.use("/api/admin", createAdminRouter({ wsHub, simulator, commentaryQueue, cricketPoller }));
   app.use(notFoundHandler);
   app.use(errorHandler);
-  return { app, wsHub, simulator, commentaryQueue };
+  return { app, wsHub, simulator, commentaryQueue, cricketPoller };
 }

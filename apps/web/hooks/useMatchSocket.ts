@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BallDTO, ChatMessageDTO, MatchScoreboard, WsServerEvent } from "@krikbuzz/shared";
+import type { BallDTO, ChatMessageDTO, MatchDTO, MatchScoreboard, WsServerEvent } from "@krikbuzz/shared";
 import { api, WS_URL } from "@/lib/api";
 
 export type ConnectionStatus = "connecting" | "live" | "reconnecting" | "disconnected";
@@ -14,22 +14,23 @@ interface UseMatchSocketOptions {
   onCommentary?: (seq: number, text: string, source: "ai" | "fallback") => void;
   onChat?: (msg: ChatMessageDTO) => void;
   onScoreboard?: (scoreboard: MatchScoreboard) => void;
+  onMatchUpdate?: (match: MatchDTO) => void;
   onPredictionsScored?: (event: { innings: number; over: number; totalRuns: number; actualBucket: string; scoredCount: number }) => void;
 }
 
 export function useMatchSocket(options: UseMatchSocketOptions) {
-  const { matchId, initialLastSeq = 0, enabled = true, onBall, onCommentary, onChat, onScoreboard, onPredictionsScored } = options;
+  const { matchId, initialLastSeq = 0, enabled = true, onBall, onCommentary, onChat, onScoreboard, onMatchUpdate, onPredictionsScored } = options;
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [lastSeq, setLastSeq] = useState<number>(initialLastSeq);
   const [replayedCount, setReplayedCount] = useState<number>(0);
 
   const lastSeqRef = useRef<number>(initialLastSeq);
   const gapFillingRef = useRef<boolean>(false);
-  const callbacksRef = useRef({ onBall, onCommentary, onChat, onScoreboard, onPredictionsScored });
+  const callbacksRef = useRef({ onBall, onCommentary, onChat, onScoreboard, onMatchUpdate, onPredictionsScored });
 
   useEffect(() => {
-    callbacksRef.current = { onBall, onCommentary, onChat, onScoreboard, onPredictionsScored };
-  }, [onBall, onCommentary, onChat, onScoreboard, onPredictionsScored]);
+    callbacksRef.current = { onBall, onCommentary, onChat, onScoreboard, onMatchUpdate, onPredictionsScored };
+  }, [onBall, onCommentary, onChat, onScoreboard, onMatchUpdate, onPredictionsScored]);
 
   useEffect(() => {
     if (initialLastSeq > lastSeqRef.current) {
@@ -106,6 +107,7 @@ export function useMatchSocket(options: UseMatchSocketOptions) {
           if (event.type === "commentary") callbacksRef.current.onCommentary?.(event.seq, event.commentary, event.source);
           else if (event.type === "chat") callbacksRef.current.onChat?.(event.message);
           else if (event.type === "scoreboard") callbacksRef.current.onScoreboard?.(event.scoreboard);
+          else if (event.type === "match_update") callbacksRef.current.onMatchUpdate?.(event.match);
           else if (event.type === "predictions_scored") {
             callbacksRef.current.onPredictionsScored?.({
               innings: event.innings, over: event.over, totalRuns: event.totalRuns, actualBucket: event.actualBucket, scoredCount: event.scoredCount,

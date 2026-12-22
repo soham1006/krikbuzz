@@ -14,6 +14,7 @@ enum UserRole {
 
 enum MatchStatus {
   scheduled
+  upcoming
   live
   innings_break
   completed
@@ -36,24 +37,36 @@ model User {
 }
 
 model Match {
-  id            String      @id
-  title         String
-  series        String      @default("Krikbuzz Live Series")
-  venue         String      @default("Melbourne Cricket Ground")
-  format        String      @default("T20")
-  maxOvers      Int         @default(20)
-  teamA         String
-  teamAShort    String
-  teamAColor    String      @default("#38D9F5")
-  teamB         String
-  teamBShort    String
-  teamBColor    String      @default("#C7F464")
-  status        MatchStatus @default(live)
-  lastSeq       Int         @default(0)
-  cycle         Int         @default(0)
-  cycleStartSeq Int         @default(0)
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  id                   String      @id
+  title                String
+  series               String      @default("Krikbuzz Live Series")
+  venue                String      @default("Melbourne Cricket Ground")
+  format               String      @default("T20")
+  maxOvers             Int         @default(20)
+  teamA                String
+  teamAShort           String
+  teamAColor           String      @default("#38D9F5")
+  teamB                String
+  teamBShort           String
+  teamBColor           String      @default("#C7F464")
+  status               MatchStatus @default(live)
+  source               String      @default("simulator")
+  providerMatchId      String?     @unique
+  matchType            String?
+  isInternational      Boolean     @default(false)
+  startTimeUtc         DateTime?
+  providerStatusText   String?
+  providerScoreJson    Json?
+  providerTeamInfoJson Json?
+  matchStarted         Boolean     @default(true)
+  matchEnded           Boolean     @default(false)
+  hasBallByBall        Boolean     @default(false)
+  lastSyncedAt         DateTime?
+  lastSeq              Int         @default(0)
+  cycle                Int         @default(0)
+  cycleStartSeq        Int         @default(0)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
 
   players        Player[]
   balls          Ball[]
@@ -63,6 +76,24 @@ model Match {
   moderationLogs ModerationLog[]
 
   @@index([status])
+  @@index([source, isInternational])
+}
+
+model ProviderQuota {
+  id                String    @id
+  provider          String
+  dateKey           String
+  requestsUsed      Int       @default(0)
+  dailyLimit        Int       @default(80)
+  providerHitsToday Int?
+  lastRequestAt     DateTime?
+  lastSuccessAt     DateTime?
+  lastStatusCode    Int?
+  lastError         String?
+  blockedUntil      DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  @@index([provider, dateKey])
 }
 
 model Player {

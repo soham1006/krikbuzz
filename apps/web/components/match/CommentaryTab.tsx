@@ -6,9 +6,22 @@ import { ArrowUp, Bot, MessageSquareText, Radio } from "lucide-react";
 import { formatDeliveryLabel, type BallDTO } from "@krikbuzz/shared";
 import { Badge, Button, Card, EmptyState } from "@/components/ui/primitives";
 import { BallChip } from "@/components/match/BallChip";
+import { SimulationBadge, SimulationNotice } from "@/components/match/SimulationBadge";
 import { cn, formatTimeWithSec } from "@/lib/utils";
 
-export function CommentaryTab({ balls }: { balls: BallDTO[] }) {
+export function CommentaryTab({
+  balls,
+  isSimulated = false,
+  hasBallByBall = true,
+  lastSyncedAt,
+  isDataDelayed = false,
+}: {
+  balls: BallDTO[];
+  isSimulated?: boolean;
+  hasBallByBall?: boolean;
+  lastSyncedAt?: string | null;
+  isDataDelayed?: boolean;
+}) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [pinnedToLatest, setPinnedToLatest] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -47,21 +60,44 @@ export function CommentaryTab({ balls }: { balls: BallDTO[] }) {
   };
 
   if (orderedBalls.length === 0) {
+    if (!hasBallByBall && !isSimulated) {
+      return (
+        <EmptyState
+          icon={<MessageSquareText className="h-5 w-5 text-accent-cyan" aria-hidden="true" />}
+          title="Ball-by-ball commentary unavailable on free plan"
+          description={
+            "Cricket Data API's free plan provides scoreboard-level updates only (approx. 100 requests/day). " +
+            "We never fabricate deliveries, wickets, or commentary." +
+            (lastSyncedAt
+              ? ` Last provider sync: ${formatTimeWithSec(lastSyncedAt)}${isDataDelayed ? " (may be delayed)" : ""}.`
+              : "")
+          }
+        />
+      );
+    }
     return (
       <EmptyState
         icon={<MessageSquareText className="h-5 w-5" aria-hidden="true" />}
         title="Waiting for first delivery"
-        description="Live ball-by-ball commentary will stream here automatically."
+        description={
+          isSimulated
+            ? "Simulated ball-by-ball commentary will stream here automatically."
+            : "Ball-by-ball commentary will stream here automatically."
+        }
       />
     );
   }
 
   return (
     <Card className="relative overflow-hidden">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Radio className="h-4 w-4 text-accent-lime" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-ink-primary">Ball-by-Ball Commentary</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Radio className="h-4 w-4 text-accent-lime" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-ink-primary">Ball-by-Ball Commentary</h2>
+            {isSimulated ? <SimulationBadge label="SIMULATED" /> : null}
+          </div>
+          {isSimulated ? <SimulationNotice /> : null}
         </div>
         <span className="num text-xs text-ink-muted">{orderedBalls.length} deliveries</span>
       </div>

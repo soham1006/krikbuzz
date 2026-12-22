@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Trophy } from "lucide-react";
 import { DEMO_MATCH_ID, type LeaderboardEntry } from "@krikbuzz/shared";
 import { LeaderboardWidget } from "@/components/match/LeaderboardWidget";
+import { SimulationBadge, SimulationNotice } from "@/components/match/SimulationBadge";
 import { Card } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { useMatchSocket } from "@/hooks/useMatchSocket";
@@ -40,13 +41,17 @@ export default function LeaderboardPage() {
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
         <div>
-          <h1 className="flex items-center gap-2 font-display text-3xl font-extrabold uppercase tracking-wide text-ink-primary">
-            <Trophy className="h-6 w-6 text-accent-lime" aria-hidden="true" />
-            Fan Leaderboard
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="flex items-center gap-2 font-display text-3xl font-extrabold uppercase tracking-wide text-ink-primary">
+              <Trophy className="h-6 w-6 text-accent-lime" aria-hidden="true" />
+              Fan Leaderboard
+            </h1>
+            <SimulationBadge label="SIMULATED" />
+          </div>
           <p className="mt-1 text-sm text-ink-secondary">
-            Live standings across all overs of the India vs Australia match.
+            Standings across all overs of the India vs Australia demo simulation.
           </p>
+          <SimulationNotice className="mt-1" />
         </div>
         <Link
           href="/predictions"

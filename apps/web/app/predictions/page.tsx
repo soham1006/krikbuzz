@@ -11,6 +11,7 @@ import {
 } from "@krikbuzz/shared";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { PredictionsPanel } from "@/components/match/PredictionsPanel";
+import { SimulationBadge, SimulationNotice } from "@/components/match/SimulationBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { useMatchSocket } from "@/hooks/useMatchSocket";
 import { useToast } from "@/hooks/useToast";
@@ -93,12 +94,16 @@ export default function PredictionsPage() {
         <Skeleton className="h-72 w-full" />
       ) : (
         <div className="space-y-6">
-          <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Live Match</p>
+          <Card className="flex flex-wrap items-center justify-between gap-4 border-accent-amber/25 p-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <SimulationBadge />
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Demo Fixture</span>
+              </div>
               <p className="font-display text-xl font-bold text-ink-primary">
                 {match?.title} • {scoreboard.battingTeam} {scoreboard.runs}/{scoreboard.wickets} ({scoreboard.overs} ov)
               </p>
+              <SimulationNotice />
             </div>
             <p className="text-xs text-accent-cyan">{scoreboard.statusText}</p>
           </Card>
@@ -107,6 +112,7 @@ export default function PredictionsPage() {
             matchId={DEMO_MATCH_ID}
             scoreboard={scoreboard}
             predictions={predictions}
+            isSimulated={match?.isSimulated ?? true}
             onSubmitted={(p) => setPredictions((prev) => [p, ...prev])}
           />
         </div>

@@ -8,8 +8,9 @@ import { env } from "../config/env.js";
 import type { WebSocketHub } from "../websocket/hub.js";
 import type { BallSimulator } from "../simulator/simulator.js";
 import type { CommentaryQueue } from "../ai/commentary.js";
+import type { CricketPoller } from "../providers/cricapi/poller.js";
 
-export function createAdminRouter(deps: { wsHub: WebSocketHub; simulator: BallSimulator; commentaryQueue: CommentaryQueue }) {
+export function createAdminRouter(deps: { wsHub: WebSocketHub; simulator: BallSimulator; commentaryQueue: CommentaryQueue; cricketPoller?: CricketPoller }) {
   const router = Router();
   router.use(requireAuth, requireAdmin);
 
@@ -26,9 +27,11 @@ export function createAdminRouter(deps: { wsHub: WebSocketHub; simulator: BallSi
       ]);
     let demoMatch = null;
     try { demoMatch = await getMatchDetails(env.DEMO_MATCH_ID); } catch { demoMatch = null; }
+    const cricketProvider = deps.cricketPoller ? await deps.cricketPoller.getStatus() : null;
     res.json({
       system: { status: "healthy", uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)), nodeVersion: process.version, timestamp: new Date().toISOString() },
       simulator: deps.simulator.getStatus(),
+      cricketProvider,
       websocket: deps.wsHub.getStats(),
       ai: { ...getAiStatus(), commentaryQueueDepth: deps.commentaryQueue.getQueueDepth() },
       analytics: { totalUsers: userCount, totalBalls: ballCount, totalPredictions: predictionCount, totalChatMessages: chatCount, blockedMessages: blockedCount },

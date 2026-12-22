@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Activity,
+  FlaskConical,
   Home,
   LogIn,
   Radio,
@@ -15,13 +16,12 @@ import {
   User,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand/Logo";
-import { LiveDot } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { cn, getInitials } from "@/lib/utils";
 
 const PRIMARY_LINKS = [
   { href: "/", label: "Home", icon: Home },
-  { href: "/matches", label: "Live Matches", icon: Radio },
+  { href: "/matches", label: "Matches", icon: Radio },
   { href: "/matches/demo", label: "Match Centre", icon: Activity },
   { href: "/predictions", label: "Predictions", icon: Target },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
@@ -96,10 +96,11 @@ export function Navbar() {
           <div className="flex items-center gap-2.5">
             <Link
               href="/matches/demo"
-              className="hidden items-center gap-2 rounded-md border border-accent-lime/35 bg-accent-lime/10 px-2.5 py-1 text-xs font-semibold tracking-wide text-accent-lime transition hover:bg-accent-lime/20 sm:inline-flex"
+              title="Simulated match data — not an actual live fixture."
+              className="hidden items-center gap-1.5 rounded-md border border-accent-amber/40 bg-accent-amber/10 px-2.5 py-1 text-xs font-semibold tracking-wide text-accent-amber transition hover:bg-accent-amber/20 sm:inline-flex"
             >
-              <LiveDot />
-              <span>IND vs AUS</span>
+              <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>DEMO: IND vs AUS</span>
             </Link>
 
             {loading ? (
@@ -152,7 +153,7 @@ export function Navbar() {
         <div className="grid grid-cols-5">
           {[
             { href: "/", label: "Home", icon: Home },
-            { href: "/matches/demo", label: "Live", icon: Activity },
+            { href: "/matches/demo", label: "Demo", icon: Activity },
             { href: "/predictions", label: "Predict", icon: Target },
             { href: "/leaderboard", label: "Ranks", icon: Trophy },
             { href: user ? "/profile" : "/login", label: user ? "Profile" : "Sign in", icon: User },

@@ -2,15 +2,23 @@ import {
   DEFAULT_ROSTERS,
   DEMO_MATCH_ID,
   MAX_OVERS_T20,
+  SIMULATION_DISCLAIMER,
+  categorizeMatches,
+  classifyMatchCategory,
   reconstructScoreboard,
   type BallDTO,
   type ExtrasType,
   type MatchDTO,
   type MatchScoreboard,
+  type MatchSource,
+  type ProviderInningScore,
+  type ProviderTeamInfo,
   type RosterConfig,
 } from "@krikbuzz/shared";
+import { env } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
 import { HttpError } from "../middleware/errorHandler.js";
+import { buildProviderScoreboard } from "../providers/cricapi/normalizer.js";
 
 export function mapBallRecordToDTO(record: {
   id: string;
@@ -81,6 +89,24 @@ export async function getMatchScoreboard(matchId: string): Promise<MatchScoreboa
   });
   if (!match) throw new HttpError(404, `Match '${matchId}' not found`, "MATCH_NOT_FOUND");
 
+  // Real provider matches without ball-by-ball build scoreboard from actual provider innings totals only
+  if (match.source === "cricapi") {
+    const providerScores = Array.isArray(match.providerScoreJson)
+      ? (match.providerScoreJson as unknown as ProviderInningScore[])
+      : [];
+    return buildProviderScoreboard({
+      id: match.id,
+      maxOvers: match.maxOvers,
+      teamA: match.teamA,
+      teamAShort: match.teamAShort,
+      teamB: match.teamB,
+      teamBShort: match.teamBShort,
+      status: match.status,
+      providerStatusText: match.providerStatusText,
+      providerScores,
+    });
+  }
+
   const cycleBalls = await prisma.ball.findMany({
     where: { matchId, seq: { gt: match.cycleStartSeq } },
     include: { commentary: true },
@@ -102,6 +128,41 @@ export async function getMatchDetails(matchId: string): Promise<MatchDTO> {
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match) throw new HttpError(404, `Match '${matchId}' not found`, "MATCH_NOT_FOUND");
   const scoreboard = await getMatchScoreboard(matchId);
+  const source: MatchSource = match.source === "cricapi" ? "cricapi" : "simulator";
+  const isSimulated = source === "simulator";
+  const providerScores = Array.isArray(match.providerScoreJson)
+    ? (match.providerScoreJson as unknown as ProviderInningScore[])
+    : null;
+  const providerTeamInfo = Array.isArray(match.providerTeamInfoJson)
+    ? (match.providerTeamInfoJson as unknown as ProviderTeamInfo[])
+    : null;
+  // Guard against stale/completed/abandoned CricAPI records falsely claiming "live"
+  let effectiveStatus = scoreboard.status;
+  if (source === "cricapi") {
+    const category = classifyMatchCategory({
+      id: match.id,
+      source,
+      status: scoreboard.status,
+      statusText: scoreboard.statusText,
+      format: match.format,
+      matchType: match.matchType,
+      startTimeUtc: match.startTimeUtc?.toISOString() ?? null,
+      matchEnded: match.matchEnded,
+    });
+    if ((effectiveStatus === "live" || effectiveStatus === "innings_break") && category !== "live") {
+      effectiveStatus = category === "upcoming" ? "upcoming" : "completed";
+    } else if ((effectiveStatus === "upcoming" || effectiveStatus === "scheduled") && category !== "upcoming") {
+      effectiveStatus = "completed";
+    }
+  }
+  const adjustedScoreboard =
+    effectiveStatus === scoreboard.status ? scoreboard : { ...scoreboard, status: effectiveStatus };
+  const isActiveReal =
+    source === "cricapi" && (effectiveStatus === "live" || effectiveStatus === "innings_break");
+  const isDataDelayed =
+    isActiveReal &&
+    (!match.lastSyncedAt || Date.now() - match.lastSyncedAt.getTime() > env.CRICKET_STALE_AFTER_MS);
+
   return {
     id: match.id,
     title: match.title,
@@ -115,12 +176,26 @@ export async function getMatchDetails(matchId: string): Promise<MatchDTO> {
     teamB: match.teamB,
     teamBShort: match.teamBShort,
     teamBColor: match.teamBColor,
-    status: scoreboard.status,
-    statusText: scoreboard.statusText,
+    status: effectiveStatus,
+    statusText: adjustedScoreboard.statusText,
+    source,
+    providerMatchId: match.providerMatchId,
+    matchType: match.matchType,
+    isInternational: match.isInternational,
+    startTimeUtc: match.startTimeUtc?.toISOString() ?? null,
+    providerScores,
+    providerTeamInfo,
+    matchStarted: match.matchStarted,
+    matchEnded: match.matchEnded,
+    hasBallByBall: isSimulated ? true : match.hasBallByBall,
+    lastSyncedAt: match.lastSyncedAt?.toISOString() ?? null,
+    isDataDelayed,
+    isSimulated,
+    simulationNotice: isSimulated ? SIMULATION_DISCLAIMER : null,
     lastSeq: match.lastSeq,
     cycle: match.cycle,
     cycleStartSeq: match.cycleStartSeq,
-    scoreboard,
+    scoreboard: adjustedScoreboard,
     createdAt: match.createdAt.toISOString(),
     updatedAt: match.updatedAt.toISOString(),
   };
@@ -130,7 +205,15 @@ export async function listMatches(): Promise<MatchDTO[]> {
   const matches = await prisma.match.findMany({ orderBy: { createdAt: "asc" } });
   const results: MatchDTO[] = [];
   for (const m of matches) results.push(await getMatchDetails(m.id));
-  return results;
+  // Strict ordering: LIVE -> UPCOMING (nearest first) -> RECENT (<=48h) -> ARCHIVE -> DEMO
+  const grouped = categorizeMatches(results);
+  return [
+    ...grouped.live,
+    ...grouped.upcoming,
+    ...grouped.recentResults,
+    ...grouped.archiveResults,
+    ...grouped.demo,
+  ];
 }
 
 export async function ensureDemoMatchExists(matchId: string = DEMO_MATCH_ID): Promise<void> {
@@ -140,8 +223,8 @@ export async function ensureDemoMatchExists(matchId: string = DEMO_MATCH_ID): Pr
   await prisma.match.create({
     data: {
       id: matchId,
-      title: "India vs Australia",
-      series: "Krikbuzz Champions T20 Series",
+      title: "India vs Australia (Demo Simulation)",
+      series: "Demo Simulation — T20 Showcase",
       venue: "Melbourne Cricket Ground",
       format: "T20",
       maxOvers: MAX_OVERS_T20,
@@ -152,6 +235,9 @@ export async function ensureDemoMatchExists(matchId: string = DEMO_MATCH_ID): Pr
       teamBShort: DEFAULT_ROSTERS.AUS.shortName,
       teamBColor: DEFAULT_ROSTERS.AUS.color,
       status: "live",
+      source: "simulator",
+      isInternational: false,
+      hasBallByBall: true,
       lastSeq: 0,
       cycle: 0,
       cycleStartSeq: 0,
