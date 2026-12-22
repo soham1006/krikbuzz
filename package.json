@@ -1,0 +1,37 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Krikbuzz Live — Production-quality real-time cricket match centre with AI",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @krikbuzz/api --filter @krikbuzz/web dev",
+    "dev:api": "pnpm --filter @krikbuzz/api dev",
+    "dev:web": "pnpm --filter @krikbuzz/web dev",
+    "build": "pnpm --filter @krikbuzz/shared build && pnpm --filter @krikbuzz/api build && pnpm --filter @krikbuzz/web build",
+    "build:shared": "pnpm --filter @krikbuzz/shared build",
+    "build:api": "pnpm --filter @krikbuzz/api build",
+    "build:web": "pnpm --filter @krikbuzz/web build",
+    "test": "pnpm --filter @krikbuzz/api test",
+    "test:load": "pnpm --filter @krikbuzz/api exec tsx ../../scripts/websocket-load-test.ts",
+    "db:generate": "prisma generate --schema=./prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=./prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema=./prisma/schema.prisma",
+    "db:push": "prisma db push --schema=./prisma/schema.prisma",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio --schema=./prisma/schema.prisma",
+    "typecheck": "pnpm --filter @krikbuzz/shared typecheck && pnpm --filter @krikbuzz/api typecheck && pnpm --filter @krikbuzz/web typecheck"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "prisma": "^6.2.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

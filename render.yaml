@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: krikbuzz-live-api
+    runtime: node
+    plan: starter
+    buildCommand: pnpm install --frozen-lockfile=false && pnpm db:generate && pnpm build:shared && pnpm build:api
+    startCommand: pnpm db:deploy && node apps/api/dist/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SIMULATOR_AUTO_START
+        value: "true"
+      - key: SIMULATOR_INTERVAL_MS
+        value: "3000"
+      - key: DEMO_MATCH_ID
+        value: "demo"

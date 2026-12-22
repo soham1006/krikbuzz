@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Build outputs & caches
+.next/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+.turbo/
+.vercel/
+
+# Environment variables & secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local database files & dumps
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+
+# Logs & temp files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+tmp/
+.temp/
+.verify-*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
