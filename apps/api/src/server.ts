@@ -53,11 +53,10 @@ async function main() {
     }
   };
 
-  server.listen(env.PORT, () => {
+  server.listen(env.PORT, "0.0.0.0", () => {
     logger.info("Krikbuzz Live API listening", {
       port: env.PORT,
-      httpUrl: `http://localhost:${env.PORT}`,
-      wsUrl: `ws://localhost:${env.PORT}/ws`,
+      host: "0.0.0.0",
       demoMatchId: env.DEMO_MATCH_ID,
       env: env.NODE_ENV,
     });

@@ -36,6 +36,10 @@ export class BallSimulator {
 
   start(): void {
     if (this.isRunning) return;
+    if (this.matchId.startsWith("cricapi-")) {
+      logger.error("Refusing to start ball simulator on a real provider match ID", { matchId: this.matchId });
+      return;
+    }
     this.isRunning = true;
     logger.info("Ball simulator started", { matchId: this.matchId, intervalMs: this.intervalMs });
     this.timer = setInterval(() => void this.tick(), this.intervalMs);
@@ -80,12 +84,19 @@ export class BallSimulator {
     const txResult = await prisma.$transaction(
       async (tx) => {
         const lockedRows = await tx.$queryRaw<
-          Array<{ id: string; maxOvers: number; teamAShort: string; teamBShort: string; lastSeq: number; cycle: number; cycleStartSeq: number }>
+          Array<{ id: string; source: string; maxOvers: number; teamAShort: string; teamBShort: string; lastSeq: number; cycle: number; cycleStartSeq: number }>
         >(
-          Prisma.sql`SELECT "id", "maxOvers", "teamAShort", "teamBShort", "lastSeq", "cycle", "cycleStartSeq" FROM "Match" WHERE "id" = ${matchId} FOR UPDATE`
+          Prisma.sql`SELECT "id", "source", "maxOvers", "teamAShort", "teamBShort", "lastSeq", "cycle", "cycleStartSeq" FROM "Match" WHERE "id" = ${matchId} FOR UPDATE`
         );
         if (lockedRows.length === 0) throw new HttpError(404, `Match '${matchId}' not found`, "MATCH_NOT_FOUND");
         const matchRow = lockedRows[0];
+        if (matchRow.source === "cricapi") {
+          throw new HttpError(
+            400,
+            "Simulation is strictly disabled for real international fixtures.",
+            "SIMULATION_FORBIDDEN"
+          );
+        }
 
         const players = await tx.player.findMany({ where: { matchId }, orderBy: { order: "asc" } });
         const roster: RosterConfig = {

@@ -9,22 +9,44 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 4000
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: "7d"
       - key: CORS_ORIGINS
-        sync: false
-      - key: GEMINI_API_KEY
         sync: false
       - key: REDIS_URL
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_COMMENTARY_MODEL
+        value: "gemini-3.5-flash-lite"
+      - key: GEMINI_QA_MODEL
+        value: "gemini-4-hydrogen"
+      - key: GEMINI_MODERATION_MODEL
+        value: "gemini-3.5-flash-lite"
+      - key: CRICKET_API_KEY
+        sync: false
+      - key: CRICKET_API_BASE_URL
+        value: "https://api.cricapi.com/v1"
+      - key: CRICKET_API_DAILY_LIMIT
+        value: "80"
+      - key: CRICKET_POLL_INTERVAL_ACTIVE_MS
+        value: "900000"
+      - key: CRICKET_POLL_INTERVAL_IDLE_MS
+        value: "1800000"
+      - key: CRICKET_STALE_AFTER_MS
+        value: "1200000"
+      - key: CRICKET_SYNC_ENABLED
+        value: "true"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: ADMIN_NAME
+        value: "Krikbuzz Admin"
       - key: SIMULATOR_AUTO_START
         value: "true"
       - key: SIMULATOR_INTERVAL_MS
